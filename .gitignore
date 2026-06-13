@@ -1,0 +1,15 @@
+# secrets & runtime state — never commit
+.env
+.env.local
+
+# data/ holds house.json (house wallet private key + mnemonic) + runtime state
+data/
+
+*.log
+
+# generated
+node_modules/
+web/dist/
+run/
+
+.DS_Store

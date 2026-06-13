@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>chess-bounty</title>
+<style>
+  :root{
+    --bg:#000; --ink:#e8e8e8; --dim:#777; --faint:#3a3a3a; --line:#242424; --hi:#fff;
+    --sq-d:#000; --sq-l:#0e0e0e; --grid:#1a1a1a; --wpc:#fff; --bpc:#8d8d8d;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink)}
+  body{font:13px/1.5 ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;min-height:100vh}
+  a{color:var(--ink);text-decoration:underline}
+  ::selection{background:#fff;color:#000}
+  #rain{position:fixed;inset:0;z-index:0;pointer-events:none;display:block}
+  .wrap{position:relative;z-index:1;max-width:1080px;margin:0 auto;padding:18px 16px 40px}
+
+  /* sparse terminal heading */
+  header{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+  .prompt{color:var(--dim)} .prompt b{color:var(--ink);font-weight:400}
+  .hr{color:var(--faint);font-size:12px;line-height:1;overflow:hidden;white-space:nowrap;height:14px;margin:8px 0 16px;user-select:none}
+
+  .grid{display:grid;grid-template-columns:288px 1fr;gap:16px}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}}
+
+  .panel{border:1px solid var(--line);padding:12px 13px 13px;margin-bottom:14px;background:rgba(0,0,0,.72)}
+  .ptitle{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:11px;letter-spacing:.12em;margin:-2px 0 11px}
+  .ptitle::before{content:"──";color:var(--faint)}
+  .ptitle::after{content:"";flex:1;border-top:1px solid var(--line);order:2}
+  .ptitle .r{color:var(--dim);order:3;margin-left:8px}
+
+  .row{display:flex;justify-content:space-between;gap:8px;margin:5px 0}
+  .row .k{color:var(--dim)} .row .v{color:var(--ink);text-align:right;word-break:break-all}
+  .addr{font-size:11px;color:var(--ink);word-break:break-all}
+  .big{font-size:15px}
+
+  button{font:inherit;background:#000;color:var(--ink);border:1px solid var(--line);border-radius:0;padding:7px 11px;cursor:pointer}
+  button:hover:not(:disabled){border-color:var(--hi);color:#fff}
+  button:disabled{opacity:.35;cursor:not-allowed}
+  button.primary{border-color:#555}
+  button.primary:hover:not(:disabled){background:#fff;color:#000;border-color:#fff}
+  input,select{font:inherit;background:#000;color:var(--ink);border:1px solid var(--line);border-radius:0;padding:7px 8px;width:100%}
+  input:focus,select:focus{outline:none;border-color:var(--hi)}
+  .field{margin:9px 0}
+  .field label{display:block;color:var(--dim);font-size:10px;margin-bottom:4px;letter-spacing:.12em}
+  .inline{display:flex;gap:8px}.inline>*{flex:1}
+  .pill{font-size:10px;padding:1px 7px;border:1px solid var(--line);color:var(--dim);letter-spacing:.08em}
+  .pill.on{border-color:#fff;color:#fff}
+  .hint{font-size:10.5px;color:var(--dim);margin-top:7px;line-height:1.65}
+  .hint b{color:var(--ink)}
+  pre.diagram{color:var(--dim);font-size:11px;line-height:1.35;margin:4px 0 0;white-space:pre}
+  pre.diagram b{color:var(--ink)}
+
+  /* staged center */
+  .stage{display:none}.stage.show{display:block}
+  .gatecard{text-align:center;padding:22px 14px}
+  .gatecard .mark{font-size:13px;color:var(--dim);white-space:pre;line-height:1.2}
+  .gatecard h3{margin:12px 0 4px;letter-spacing:.16em;font-weight:400;font-size:13px}
+  .gatecard p{color:var(--dim);margin:6px auto 14px;max-width:430px}
+  .meter{font-family:inherit;color:var(--ink);font-size:13px;letter-spacing:0;margin:8px 0 4px}
+  .meterlbl{font-size:11px;color:var(--dim)}
+  .fundbox{max-width:340px;margin:16px auto 0}
+
+  .controls{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+  .controls .field{margin:0;min-width:118px;flex:1}
+  .status{margin:12px 0;padding:8px 11px;border:1px solid var(--line);border-left:2px solid #fff;background:#000;min-height:18px;font-size:12.5px;color:var(--ink)}
+  .status.win{border-left-color:#fff;color:#fff} .status.lose{border-left-color:#555;color:var(--dim)} .status.draw{border-left-color:#888;color:#bbb}
+
+  /* board */
+  .tablewrap{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px}
+  .boardwrap{--cell:54px;--rankw:18px;display:inline-block;padding:10px 12px 8px}
+  .boardrow{display:flex}
+  .ranks{display:grid;grid-template-rows:repeat(8,var(--cell))}
+  .ranks div{display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:10px;width:var(--rankw)}
+  .files{display:grid;grid-template-columns:repeat(8,var(--cell));margin-left:var(--rankw)}
+  .files span{display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:10px}
+  .board{display:grid;grid-template-columns:repeat(8,var(--cell));grid-template-rows:repeat(8,var(--cell));border:1px solid #444;touch-action:none}
+  .sq{display:flex;align-items:center;justify-content:center;font-size:36px;line-height:1;position:relative;user-select:none;cursor:default}
+  .sq.dark{background:var(--sq-d)} .sq.light{background:var(--sq-l)}
+  .sq::before{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 1px var(--grid);pointer-events:none}
+  .sq.canmove{cursor:grab}
+  .sq.sel{box-shadow:inset 0 0 0 2px #fff}
+  .sq.tgt::after{content:"";position:absolute;width:12px;height:12px;border-radius:50%;background:#fff;opacity:.85}
+  .sq.tgt.cap::after{width:46px;height:46px;background:transparent;border:2px solid #fff;opacity:.7}
+  .sq.last{box-shadow:inset 0 0 0 2px #444}
+  .sq.hover{box-shadow:inset 0 0 0 2px #fff}
+  .pc{position:relative;z-index:2}
+  .pc.w{color:var(--wpc)} .pc.b{color:var(--bpc)}
+  .pc.drag{opacity:.25}
+  .ghost{position:fixed;z-index:10000;font-size:40px;pointer-events:none;transform:translate(-50%,-50%);will-change:left,top}
+  .ghost.w{color:var(--wpc)} .ghost.b{color:var(--bpc)}
+
+  .side{flex:1;min-width:185px}
+  .label{font-size:10px;color:var(--dim);letter-spacing:.14em;margin:0 0 6px}
+  .caprow{display:flex;align-items:center;gap:8px;min-height:26px}
+  .capwho{color:var(--dim);font-size:10px;width:26px;flex:0 0 auto}
+  .caps{font-size:20px;line-height:1;letter-spacing:1px;word-break:break-all}
+  .caps .pc.w{color:var(--wpc)} .caps .pc.b{color:var(--bpc)}
+  .caps .none{font-size:12px;color:var(--faint)}
+  .movelog{font-size:11.5px;color:var(--dim);max-height:236px;overflow:auto;white-space:pre-wrap;border:1px solid var(--line);padding:8px;min-height:60px;background:rgba(0,0,0,.4)}
+  .console{font-size:11px;color:var(--dim);max-height:150px;overflow:auto;border:1px solid var(--line);padding:8px;white-space:pre-wrap;background:rgba(0,0,0,.4)}
+  .console .err{color:#fff} .console .ok{color:#ddd} .console .info{color:var(--dim)} .console .warn{color:#bbb}
+</style>
+</head>
+<body>
+<canvas id="rain"></canvas>
+<div class="wrap">
+  <header>
+    <div class="prompt">guest@arc:~$ <b>chess-bounty</b></div>
+  </header>
+  <div class="hr" id="hr"></div>
+
+  <div class="grid">
+    <!-- LEFT -->
+    <div>
+      <div class="panel">
+        <div class="ptitle">purse <span class="r" id="netpill">offline</span></div>
+        <div id="walletDisconnected">
+          <p class="hint">Connect an existing EVM wallet via Dynamic. It must hold USDC on Arc testnet (5042002).</p>
+          <button id="connectBtn" class="primary" style="width:100%">[ connect ]</button>
+          <div id="walletPicker" style="margin-top:8px"></div>
+        </div>
+        <div id="walletConnected" style="display:none">
+          <div class="row"><span class="k">eoa</span><span class="v addr" id="eoa">—</span></div>
+          <div class="row"><span class="k">unlink</span><span class="v addr" id="unlinkAddr">—</span></div>
+          <div class="row"><span class="k">public</span><span class="v" id="pubUsdc">—</span></div>
+          <div class="row"><span class="k">shielded</span><span class="v big" id="shUsdc">—</span></div>
+          <div class="field"><label>deposit → shielded</label>
+            <div class="inline"><input id="depAmt" type="number" min="0" step="0.1" value="10"/><button id="depBtn">shield</button></div>
+          </div>
+          <div class="field"><label>withdraw → wallet</label>
+            <div class="inline"><input id="wdAmt" type="number" min="0" step="0.1" value="0"/><button id="wdBtn">unshield</button></div>
+          </div>
+          <div class="inline"><button id="refreshBtn">refresh</button><button id="logoutBtn">disconnect</button></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="ptitle">house</div>
+        <div class="row"><span class="k">status</span><span class="v" id="houseStatus">—</span></div>
+        <div class="row"><span class="k">max wager</span><span class="v" id="houseMax">—</span></div>
+        <p class="hint">Wagers and payouts are shielded. The house pays winners <b>2x</b> privately.</p>
+      </div>
+
+      <div class="panel">
+        <div class="ptitle">how it works</div>
+        <p class="hint">Deposit USDC to shield it into a private balance. When you start a match your wager moves privately to the house. Win and you get <b>2x</b> back, privately. Lose and the house keeps it. Draws are refunded. Withdraw your shielded balance back to your wallet anytime.</p>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div>
+      <div class="panel">
+        <div class="ptitle">table</div>
+
+        <div id="stageConnect" class="stage show gatecard">
+          <div class="mark">[ ]</div>
+          <h3>connect to begin</h3>
+          <p>Connect your purse wallet on the left. You play White against a rule-based AI.</p>
+        </div>
+
+        <div id="stageFund" class="stage gatecard">
+          <div class="mark">[####  LOCKED  ####]</div>
+          <h3>table locked</h3>
+          <p>Shield at least <b id="gateAmt">10</b> USDC to unlock the board. Funds stay private and withdrawable anytime.</p>
+          <div class="meter" id="gateBar">[----------]</div>
+          <div class="meterlbl"><span id="gateNow">0</span> / <span id="gateNeed">10</span> USDC shielded</div>
+          <div class="fundbox">
+            <div class="inline"><input id="fundAmt" type="number" min="0" step="1" value="10"/><button id="fundBtn" class="primary">[ shield ]</button></div>
+            <p class="hint" style="text-align:center">Deposits are public; transfers &amp; payouts are shielded.</p>
+          </div>
+        </div>
+
+        <div id="stagePlay" class="stage">
+          <div class="controls">
+            <div class="field"><label>opponent</label>
+              <select id="level"><option value="low">low ~800</option><option value="medium" selected>medium ~1400</option><option value="high">high ~1900</option></select></div>
+            <div class="field"><label id="wagerLabel">wager</label><input id="wager" type="number" min="5" step="1" value="5"/></div>
+            <div class="field" style="flex:0 0 auto"><button id="playBtn" class="primary">[ stake &amp; play ]</button></div>
+            <div class="field" style="flex:0 0 auto"><button id="resignBtn" disabled>resign</button></div>
+          </div>
+          <div id="status" class="status">Table unlocked. Set a wager and stake &amp; play.</div>
+          <div class="tablewrap">
+            <div class="boardwrap">
+              <div class="boardrow"><div class="ranks" id="ranks"></div><div class="board" id="board"></div></div>
+              <div class="files" id="files"></div>
+            </div>
+            <div class="side">
+              <p class="label">captured</p>
+              <div class="caprow"><span class="capwho">you</span><span class="caps" id="capPlayer">—</span></div>
+              <div class="caprow"><span class="capwho">cpu</span><span class="caps" id="capAI">—</span></div>
+              <p class="label" style="margin-top:12px">moves</p>
+              <div class="movelog" id="movelog">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="console" id="console"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script type="module" src="/dist/bundle.js"></script>
+</body>
+</html>
