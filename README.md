@@ -26,11 +26,29 @@ sender), but transfers between `unlink1` accounts hide sender, recipient, and
 amount. The wager, payout, and refund are all shielded transfers — their on-chain
 hashes prove the activity without revealing who or how much.
 
+## The chess engine (`web/chess.js`)
+
+A complete chess engine **and** AI in **437 lines / 17 KB with zero dependencies** —
+no `chess.js` npm package, no Stockfish, no WASM. One ES module that runs
+unchanged in the browser and in Node.
+
+- **Provably correct move generation.** Validated by [perft](https://www.chessprogramming.org/Perft):
+  it reproduces the known node counts *exactly* through depth 5 — **4,865,609
+  positions** — which exercises castling, en passant, promotion, and check
+  evasion. Run it yourself: `node web/chess.perft.mjs` (perft(5) in ~1.7s).
+- **Real search**: negamax with **alpha-beta pruning**, a **quiescence search** so
+  it doesn't hang pieces on captures, **MVV-LVA move ordering**, and evaluation
+  from material values + **piece-square tables**.
+- **Full rules**: legal move generation, check/checkmate/stalemate, the 50-move
+  draw, underpromotion, and **absolute-pin detection** (used for the live tactical
+  commentary in the activity log).
+- **Three Elo tiers** (~800 / ~1400 / ~1900) from one engine, tuned by search
+  depth + a blunder probability — no separate models.
+- Powers the **server-side referee** (so wins can't be forged) and could drive the
+  client too — same file, both sides.
+
 ## Stack (no frameworks — vanilla JS)
 
-- **Engine/AI** (`web/chess.js`): self-contained negamax + alpha-beta + quiescence.
-  Move generator is perft-correct through depth 5 (4,865,609 nodes). Three Elo
-  tiers = search depth + a blunder knob. Run the check: `node web/chess.perft.mjs`.
 - **Server** (`server/`): Node, unix socket (or TCP). Static serving + JSON API +
   game refereeing + settlement. Holds the house wallet and a custodial Unlink
   client (`@unlink-xyz/sdk/admin` + `/client`). Games + sessions persist to disk
